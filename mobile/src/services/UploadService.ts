@@ -33,6 +33,12 @@ export async function uploadPhoto(photo: CapturedPhoto): Promise<boolean> {
       method: 'POST',
       body: formData,
     });
+//debug
+    console.log('Uploading beacon:', {
+  uuid: beacon?.uuid,
+  major: beacon?.major,
+  minor: beacon?.minor,
+});
 
     if (!response.ok) {
       console.warn('Upload rejected:', response.status, await response.text());

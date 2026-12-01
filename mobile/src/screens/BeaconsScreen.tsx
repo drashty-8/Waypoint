@@ -176,7 +176,9 @@ export default function BeaconsScreen({ onExit }: Props) {
 
       // Server first, like the original screen, so the backend knows the room.
       try {
-        await registerBeaconOnServer({ uuid, major, minor, room_name: room });
+        await registerBeaconOnServer({ uuid, major, minor, room_name: room },
+          'https://waypoint-backend.fly.dev'
+        );
       } catch (e) {
         const detail = e instanceof Error ? e.message : String(e);
         throw new Error(`Could not register with the server: ${detail}`);
