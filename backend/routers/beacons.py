@@ -50,7 +50,9 @@ async def register_beacon(beacon: BeaconRegistration):
 
         result = (
             supabase.table("beacons")
-            .update({"room_name": room_name})
+            .update({
+                "room_name": room_name,
+                "is_active": True})
             .eq("id", beacon_id)
             .eq("user_id", PLACEHOLDER_USER_ID)
             .execute()
@@ -76,7 +78,8 @@ async def register_beacon(beacon: BeaconRegistration):
             "major": beacon.major,
             "minor": beacon.minor,
             "room_name": room_name,
-            "user_id": PLACEHOLDER_USER_ID
+            "user_id": PLACEHOLDER_USER_ID,
+            "is_active": True
             })
             .execute()
         )
@@ -96,5 +99,35 @@ async def register_beacon(beacon: BeaconRegistration):
 
     return {
         "message": "Beacon registered successfully",
+        "beacon": result.data[0]
+    }
+
+@router.delete("")
+async def delete_beacon(uuid: UUID, major: int, minor: int):
+    result = (
+        supabase.table("beacons")
+        .update({"is_active": False})
+        .eq("user_id", PLACEHOLDER_USER_ID)
+        .eq("beacon_uuid", str(uuid))
+        .eq("major", major)
+        .eq("minor", minor)
+        .execute()
+    )
+
+    if not result.data:
+        raise HTTPException(
+            status_code=404,
+            detail="Beacon not found"
+        )
+
+    logger.info(
+        "Deleted beacon %s / %s / %s",
+        uuid,
+        major,
+        minor
+    )
+
+    return {
+        "message": "Beacon deleted successfully",
         "beacon": result.data[0]
     }
