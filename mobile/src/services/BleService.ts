@@ -6,7 +6,7 @@
 // iOS: add NSBluetoothAlwaysUsageDescription to Info.plist
 // Android: request BLUETOOTH_SCAN, BLUETOOTH_CONNECT, ACCESS_FINE_LOCATION at runtime
 
-import { BleManager, Device } from 'react-native-ble-plx';
+import { BleManager, Device, ScanMode } from 'react-native-ble-plx';
 import type { BeaconReading } from '../types';
 import { decode } from 'base-64';
 import { loadRegisteredBeacons } from './BeaconStore';
@@ -28,44 +28,12 @@ function parseIBeacon(device: Device): BeaconReading | null {
 
     try {
 
-        console.log('Parser entered for device: ', {
-          name: device.name,
-          localName: device.localName,
-          id: device.id,
-          manufacturerData,
-          atobType: typeof decode === 'function' ? 'function' : typeof decode,
-        });
-
         const binary = decode(manufacturerData);
 
         const bytes = Array.from(
           binary,
           char => char.charCodeAt(0)
         );
-
-        console.log('Manufacturer data: ', {
-          name: device.name,
-          localName: device.localName,
-          id: device.id,
-          rssi: device.rssi,
-          length: bytes.length,
-          hex: bytes.map(b => b.toString(16).padStart(2, '0')).join(' ')
-        });
-
-        console.log('Decoded ble data: ', {
-          name: device.name,
-          localName: device.localName,
-          id: device.id,
-          rssi: device.rssi,
-          length: bytes.length,
-          hex: bytes.map(b => b.toString(16).padStart(2, '0')).join(' ')
-    });
-        //For Debugging
-        // console.log(
-        //   'DECODED:',
-        //   device.name,
-        //   bytes.map (b => b.toString(16).padStart(2, '0')).join(' ')
-        // );
 
        const isAppleIbeacon =
         bytes[0] === 0x4c &&
@@ -140,13 +108,21 @@ function parseIBeacon(device: Device): BeaconReading | null {
 export async function scanForBeacons():
  Promise<BeaconReading []> {
 
-  if(scanInProgress) {
-    console.warn('scanForBeacons called while scan already in progress');
-    return [];
-  }
+if (activeScan) {
+  console.log('Reusing existing BLE scan');
+  return activeScan;
+}
 
-  scanInProgress = true;
+activeScan = performScan();
 
+try {
+  return await activeScan;
+} finally {
+  activeScan = null;
+}
+}
+
+async function performScan(): Promise<BeaconReading []> {
   return new Promise((resolve) => {
     const readings = new Map<
       string,
@@ -156,11 +132,13 @@ export async function scanForBeacons():
       }
     >();
 
+    let totalDevices = 0;
+    let validPacketCount = 0;
     let finished = false;
 
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
-    const finish = () => {
+    const finish = async () => {
       if (finished) return;
       finished = true;
 
@@ -169,12 +147,11 @@ export async function scanForBeacons():
         timeoutId = null;
       }
 
-      bleManager.stopDeviceScan();
-      scanInProgress = false;
-
-     /*let bestBeacon: BeaconReading | null = null;
-      let bestRssi = -Infinity;
-      */
+      try {
+        await bleManager.stopDeviceScan();
+      } catch (error) {
+        console.warn('Failed to stop BLE scan:', error);
+      }
 
       const discovered: BeaconReading [] = [];
 
@@ -187,55 +164,74 @@ export async function scanForBeacons():
 
       discovered.sort((a, b) => b.rssi - a.rssi);
 
+      console.log('BLE scan finished. Total devices:', {totalDevices, validPacketCount, uniqueBeacons: discovered.length, });
+
       console.log('Discovered beacons:', discovered);
       resolve(discovered);
     };
 
-//ble scan
+    try {
+      const scan = bleManager.startDeviceScan(
+        null,
+        {
+          allowDuplicates: true,
+          scanMode: ScanMode.LowLatency,
+        },
+        (error, device) => {
+          if (finished) return;
 
-try{
-  bleManager.startDeviceScan(
-    null,
-    { allowDuplicates: true },
-    (error, device) => {
-      if (finished) return;
+          if (error) {
+            console.warn('BLE scan error:', {
+              message: error.message,
+              errorcode: error.errorCode,
+              androidErrorCode: error.androidErrorCode,
+              reason: error.reason,
+            });
 
-      if (error) {
-        console.warn('BLE scan error:', error.message);
-        finish();
-        return;
+            void finish();
+            return;
+          }
+          if (!device) return;
+
+          totalDevices++;
+
+          const beacon = parseIBeacon(device);
+          if (!beacon) return;
+
+          validPacketCount++;
+
+          const key = `${beacon.uuid}-${beacon.major}-${beacon.minor}`;
+
+          const existing = readings.get(key);
+
+          if (existing) {
+            existing.rssiValues.push(beacon.rssi);
+          } else {
+            readings.set(key, {
+              beacon,
+              rssiValues: [beacon.rssi],
+            });
+          }
+        }
+      );
+
+    
+      Promise.resolve(scan).catch((error) => {
+        console.warn('Failed to start BLE scan:', error);
+        void finish();
+      });
+
+      if (!finished) {
+        timeoutId = setTimeout(finish, SCAN_WINDOW_MS);
       }
-
-      if (!device) return;
-
-
-      const beacon = parseIBeacon(device);
-      if (!beacon) return;
-
-      const key = `${beacon.uuid}-${beacon.major}-${beacon.minor}`;
-
-      const existing = readings.get(key);
-
-      if (existing) {
-        existing.rssiValues.push(beacon.rssi);
-      } else {
-        readings.set(key, {
-          beacon,
-          rssiValues: [beacon.rssi],
-        });
-      }
+    } catch (error) {
+      console.warn('Failed to start BLE scan:', error);
+      void finish();
     }
-  );
+  });
+}
 
-  if (!finished) {
-    timeoutId = setTimeout(finish, SCAN_WINDOW_MS);
-  }
-}catch (error) {
-  console.warn('Failed to start BLE scan:', error);
-  finish();
-}
-});
-}
+
 
 export async function scanForNearestBeacon(): Promise<BeaconReading | null> {
 
@@ -269,7 +265,7 @@ return nearestBeacon;
 
 }
 
-let scanInProgress = false;
+let activeScan: Promise<BeaconReading[]> | null = null;
 
 export function initBle(): void {
   bleManager.onStateChange((state) => {
