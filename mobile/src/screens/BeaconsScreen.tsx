@@ -9,10 +9,11 @@ import {
   BackHandler,
   StatusBar,
   StyleSheet,
+  Alert,
 } from 'react-native';
 import { colors } from '../theme';
-import { loadRegisteredBeacons, registerBeacon } from '../services/BeaconStore';
-import { registerBeaconOnServer } from '../services/BeaconApi';
+import { loadRegisteredBeacons, registerBeacon, removeBeacon } from '../services/BeaconStore';
+import { registerBeaconOnServer, deregisterBeaconOnServer } from '../services/BeaconApi';
 import { scanForBeacons } from '../services/BleService';
 import type { BeaconReading } from '../types';
 import type { RegisteredBeacon } from '../types/RegisteredBeacon';
@@ -150,6 +151,32 @@ export default function BeaconsScreen({ onExit }: Props) {
     setPage('register');
   };
 
+  const deleteBeacon = async (b: RegisteredBeacon) => {
+    Alert.alert(
+      'Delete beacon',
+      `Are you sure you want to delete the beacon for ${b.roomName || 'a room'}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deregisterBeaconOnServer(
+                { uuid: b.uuid, major: b.major, minor: b.minor },
+                'https://waypoint-backend.fly.dev'
+              );
+              await removeBeacon(b.uuid, b.major, b.minor);
+              await reload();
+            } catch (e) {
+              Alert.alert('Error', `Could not delete the beacon: ${e instanceof Error ? e.message : String(e)}`);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const save = async () => {
     setFormError(null);
     setSaving(true);
@@ -195,6 +222,7 @@ export default function BeaconsScreen({ onExit }: Props) {
     }
   };
 
+  
   // ------------------------------------------------------------------ list
   if (page === 'list') {
     return (
@@ -224,6 +252,14 @@ export default function BeaconsScreen({ onExit }: Props) {
                     Major {b.major}, Minor {b.minor}
                   </Text>
                 </View>
+                <TouchableOpacity
+                  style={styles.deleteButton}
+                  onPress={() => deleteBeacon(b)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete beacon for ${b.roomName || 'a room'}`}
+                >
+                  <Text style={styles.deleteText}>Delete</Text>
+                </TouchableOpacity>
               </View>
             </View>
           ))}
@@ -597,4 +633,12 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   primarySmallText: { color: 'white', fontSize: 15, fontWeight: '700' },
+  deleteButton: {
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 8,
+    marginLeft: 8,
+  },
+  deleteText: { color: '#DC2626', fontSize: 14, fontWeight: '600' },
 });
