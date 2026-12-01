@@ -174,7 +174,7 @@ function AppContent() {
   if (session === null) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
-        <StatusBar barStyle="dark-content" backgroundColor={colors.bg} />
+        <StatusBar barStyle="dark-content" /*backgroundColor={colors.bg}*/ />
         {authScreen === 'signin' ? (
           <SignInScreen
             onSignedIn={handleSignedIn}
@@ -194,7 +194,7 @@ function AppContent() {
   if (overlay === 'gallery') {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: 'black' }}>
-        <StatusBar barStyle="light-content" backgroundColor="black" />
+        <StatusBar barStyle="light-content" /*backgroundColor="black"*/ />
         <GalleryScreen
           photos={photos}
           onClose={() => setOverlay('none')}
@@ -207,7 +207,7 @@ function AppContent() {
   if (overlay === 'beacons') {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
-        <StatusBar barStyle="dark-content" backgroundColor={colors.bg} />
+        <StatusBar barStyle="dark-content" /*backgroundColor={colors.bg}*/ />
         <BeaconsScreen onExit={() => setOverlay('none')} />
       </SafeAreaView>
     );
@@ -220,7 +220,7 @@ function AppContent() {
     <SafeAreaView style={{ flex: 1, backgroundColor: dark ? 'black' : colors.bg }}>
       <StatusBar
         barStyle={dark ? 'light-content' : 'dark-content'}
-        backgroundColor={dark ? 'black' : colors.bg}
+        /*backgroundColor={dark ? 'black' : colors.bg}*/
       />
 
       <View style={{ flex: 1 }}>
